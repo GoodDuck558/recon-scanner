@@ -8,7 +8,6 @@ import sys
 import argparse
 from scapy.layers.inet import IP, TCP
 
-
 # ------------------ PRIVILEGE CHECK ------------------
 
 def is_admin():
@@ -21,7 +20,6 @@ def is_admin():
     except Exception:
         return False
 
-
 # ------------------ INPUT VALIDATION ------------------
 
 def validate_ip(ip):
@@ -31,14 +29,12 @@ def validate_ip(ip):
         print("Invalid IP address.")
         sys.exit(1)
 
-
 def validate_subnet(subnet):
     try:
         ipaddress.ip_network(subnet, strict=False)
     except ValueError:
         print("Invalid subnet.")
         sys.exit(1)
-
 
 # ------------------ SERVICE DETECTION ------------------
 
@@ -48,6 +44,51 @@ def get_service(port):
     except:
         return "unknown"
 
+# ------------------ BANNER GRABBER ------------------
+
+def grab_banner(ip, port, timeout=3):
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(timeout)
+        s.connect((ip, port))
+
+        try:
+            banner = s.recv(1024)
+            if banner:
+                s.close()
+                return banner.decode(errors="ignore").strip()
+        except socket.timeout:
+            pass
+
+        http_probe = b"HEAD / HTTP/1.1\r\nHost: %b\r\n\r\n" % ip.encode()
+        s.sendall(http_probe)
+        banner = s.recv(1024)
+        s.close()
+        return banner.decode(errors="ignore").strip()
+
+    except Exception:
+        return None
+
+# ------------------ ENUMERATION ------------------
+
+def enumerate_service(port, banner):
+    findings = []
+
+    if port == 21:
+        findings.append("FTP → try anonymous login")
+    elif port == 22:
+        findings.append("SSH → check version & weak algorithms")
+    elif port in (80, 443):
+        findings.append("HTTP → enumerate paths, headers, methods")
+    elif port in (139, 445):
+        findings.append("SMB → enum shares, users")
+    elif port == 3306:
+        findings.append("MySQL → check auth & version")
+
+    if banner:
+        findings.append("Banner info available")
+
+    return findings
 
 # ------------------ ARP SCAN ------------------
 
@@ -67,7 +108,6 @@ def arp_scan(ip_range):
 
     return devices
 
-
 def display_devices(devices):
     if not devices:
         print("No devices found.")
@@ -78,7 +118,6 @@ def display_devices(devices):
     for d in devices:
         print(f"{d['IP']}\t\t{d['MAC']}")
 
-
 # ------------------ SYN SCAN ------------------
 
 def syn_scan(ip, start_port, end_port):
@@ -88,20 +127,17 @@ def syn_scan(ip, start_port, end_port):
         pkt = IP(dst=ip) / TCP(dport=port, flags="S")
         resp = scapy.sr1(pkt, timeout=0.5, verbose=False)
 
-        if resp and resp.haslayer(TCP):
-            if resp[TCP].flags == 0x12:  # SYN-ACK
-                open_ports.append(port)
+        if resp and resp.haslayer(TCP) and resp[TCP].flags == 0x12:
+            open_ports.append(port)
 
-                # Proper RST
-                rst = IP(dst=ip) / TCP(
-                    dport=port,
-                    sport=resp[TCP].dport,
-                    flags="R"
-                )
-                scapy.send(rst, verbose=False)
+            rst = IP(dst=ip) / TCP(
+                dport=port,
+                sport=resp[TCP].dport,
+                flags="R"
+            )
+            scapy.send(rst, verbose=False)
 
     return open_ports
-
 
 # ------------------ TCP CONNECT SCAN ------------------
 
@@ -125,35 +161,30 @@ def scan_ports(ip, start_port, end_port):
 
     return sorted(open_ports)
 
-
 # ------------------ MAIN ------------------
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Simple network reconnaissance tool"
-    )
+    parser = argparse.ArgumentParser(description="Network reconnaissance tool")
 
     parser.add_argument("--arp", action="store_true", help="Perform ARP scan")
-    parser.add_argument("--subnet", help="Target subnet (e.g. 192.168.1.0/24)")
+    parser.add_argument("--subnet", help="Target subnet")
 
     parser.add_argument("--ports", action="store_true", help="Scan ports")
     parser.add_argument("--ip", help="Target IP address")
-    parser.add_argument("--start", type=int, default=1, help="Start port")
-    parser.add_argument("--end", type=int, default=1024, help="End port")
-
+    parser.add_argument("--start", type=int, default=1)
+    parser.add_argument("--end", type=int, default=1024)
     parser.add_argument("--syn", action="store_true", help="Use SYN scan")
 
     args = parser.parse_args()
 
-    # Admin only if ARP or SYN
     if (args.arp or args.syn) and not is_admin():
-        print("Run this script as root / administrator.")
+        print("Run as root / administrator.")
         sys.exit(1)
 
-    # ARP scan
+    # ARP SCAN
     if args.arp:
         if not args.subnet:
-            print("Error: --arp requires --subnet")
+            print("--arp requires --subnet")
             sys.exit(1)
 
         validate_subnet(args.subnet)
@@ -161,10 +192,10 @@ def main():
         display_devices(devices)
         return
 
-    # Port scan
+    # PORT SCAN
     if args.ports:
         if not args.ip:
-            print("Error: --ports requires --ip")
+            print("--ports requires --ip")
             sys.exit(1)
 
         validate_ip(args.ip)
@@ -174,17 +205,26 @@ def main():
         else:
             open_ports = scan_ports(args.ip, args.start, args.end)
 
-        if open_ports:
-            print(f"\nOpen ports on {args.ip}:")
-            for port in open_ports:
-                service = get_service(port)
-                print(f"  {port}/tcp ({service})")
-        else:
+        if not open_ports:
             print("No open ports found.")
+            return
+
+        print(f"Open ports on {args.ip}:")
+
+        for port in open_ports:
+            service = get_service(port)
+            banner = grab_banner(args.ip, port)
+            enum_results = enumerate_service(port, banner)
+
+            print(f"[+] {args.ip}:{port}/tcp ({service})")
+            if banner:
+                print(f"    Banner: {banner}")
+            for item in enum_results:
+                print(f"    - {item}")
+
         return
 
     parser.print_help()
-
 
 if __name__ == "__main__":
     main()
