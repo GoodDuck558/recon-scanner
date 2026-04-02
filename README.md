@@ -1,7 +1,7 @@
 # recon-scanner
 A modular Python network scanner that demonstrates real reconnaissance techniques including ARP discovery, SYN scanning, banner grabbing, and service enumeration. More to be added.
 
-Features:
+## Features:
 
 -ARP Scan (Local Network):
 
@@ -46,7 +46,7 @@ Validates IP addresses and subnets safely
 Prevents invalid or accidental scans
 
 
-How It Works (Recon Logic)
+## How It Works (Recon Logic)
 
 Typical workflow:
 
@@ -59,7 +59,8 @@ Banner Grabbing → Detect running services and versions
 Enumeration Hints → Decide next attack surface to explore
 
 
-Usage:
+## Usage:
+
 ARP Scan (Local Network Only)
 sudo python scanner.py --arp --subnet 192.168.1.0/24
 
@@ -69,13 +70,13 @@ python scanner.py --ports --ip 192.168.1.10 --start 1 --end 1024
 SYN Scan (Requires Admin / Root)
 sudo python scanner.py --ports --syn --ip 192.168.1.10 --start 1 --end 1024
 
-Privileges:
+## Privileges:
 
 ARP scanning and SYN scanning require administrator/root privileges
 
 TCP connect scans do not require elevated privileges
 
-🌍 Local vs Global Scanning
+Local vs Global Scanning
 Technique	      Scope	                Notes
 ARP Scan:	Local network only	Cannot cross routers
 TCP Connect Scan:	Local & Global	No raw sockets
@@ -87,3 +88,5 @@ More features to be added
 
 pip install pyinstaller scapy
 pyinstaller --onefile scanner.py
+
+
