@@ -82,3 +82,8 @@ TCP Connect Scan:	Local & Global	No raw sockets
 SYN Scan:	Local & Global	May be filtered by firewalls
 
 More features to be added
+
+## Building
+
+pip install pyinstaller scapy
+pyinstaller --onefile scanner.py
