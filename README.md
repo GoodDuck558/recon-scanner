@@ -1,92 +1,270 @@
 # recon-scanner
-A modular Python network scanner that demonstrates real reconnaissance techniques including ARP discovery, SYN scanning, banner grabbing, and service enumeration. More to be added.
 
-## Features:
+A modular Python network reconnaissance scanner built around practical network-discovery and TCP-scanning techniques.
 
--ARP Scan (Local Network):
+The scanner currently supports IPv4 ARP discovery, TCP connect scanning, TCP SYN scanning, conservative banner probing, basic enumeration hints, structured JSON output, and strict input validation.
 
-Discover live hosts on a local subnet using ARP
+More capabilities will be added over time.
 
-Retrieves IP ↔ MAC mappings
+## Features
 
-Fast and reliable for LAN environments
+### ARP Scan — Local IPv4 Networks
 
--TCP Connect Scan:
+* Discovers live hosts on a local IPv4 subnet using ARP
+* Retrieves IP ↔ MAC address mappings
+* Designed for LAN environments
+* Requires root / administrator privileges
+* Cannot cross routed networks
 
-Standard TCP port scan using full connections
+### TCP Connect Scan
 
-Works locally and globally
+* Performs standard TCP connection-based port scanning
+* Does not require raw sockets or elevated privileges
+* Works against local and remotely reachable IPv4 targets
+* Supports configurable port ranges, timeouts, and concurrency
 
-No raw sockets required
+### SYN Scan
 
--SYN Scan (Stealth Scan):
+* Sends TCP SYN probes using Scapy
+* Identifies ports responding with SYN/ACK
+* Sends a TCP RST after an open-port response
+* Supports concurrent scanning
+* Requires root / administrator privileges
 
-Half‑open TCP SYN scan using raw packets
+> SYN scanning is commonly described as a "half-open" scan. It is not inherently stealthy; network security devices can detect and log SYN-scan behavior.
 
-Faster and stealthier than TCP connect scans
+### Banner Probing
 
-Requires root / administrator privileges
+* Attempts to obtain service banners from open TCP ports
+* Performs passive banner reads first
+* Uses an HTTP-specific probe for common HTTP ports
+* Limits and sanitizes untrusted banner data before displaying it
+* Banner data is treated as untrusted input
 
--Banner Grabbing:
+### Basic Enumeration Hints
 
-Identifies services by reading service banners
+Provides follow-up reconnaissance hints based on commonly associated ports, including:
 
-Supports common protocols (HTTP, FTP, SSH, etc.)
+* FTP
+* SSH
+* HTTP
+* SMB
+* MySQL
+* PostgreSQL
+* RDP
 
--Basic Service Enumeration:
+These are investigation hints, not proof of the service actually running on a port.
 
-Provides hints on what to enumerate next based on open ports
+### Port Name Lookup
 
-Helps guide further manual testing
+The scanner can display the local system's registered TCP service name for a port.
 
-Input Validation
+For example:
 
-Validates IP addresses and subnets safely
+```text
+22/tcp (ssh)
+```
 
-Prevents invalid or accidental scans
+This is a local `/etc/services` / OS service-table lookup. It does **not** independently identify the remote service.
 
+### Input Validation
 
-## How It Works (Recon Logic)
+* Validates IPv4 addresses
+* Validates IPv4 networks for ARP scanning
+* Validates TCP port ranges
+* Rejects invalid worker counts and timeouts
+* Restricts ARP scanning to IPv4
+* Prevents incompatible scan modes from being selected together
 
-Typical workflow:
+### Structured JSON Output
 
-ARP Scan → Discover hosts on a local network
+Use `--json` to produce machine-readable output suitable for scripting or later integration.
 
-Port Scan (TCP / SYN) → Identify open ports on a target
+Example:
 
-Banner Grabbing → Detect running services and versions
+```bash
+python3 scanner.py --ports --ip 192.168.1.10 --json
+```
 
-Enumeration Hints → Decide next attack surface to explore
+### Banner-Free Scanning
 
+Use `--no-banner` when only port-state information is required.
 
-## Usage:
+```bash
+python3 scanner.py --ports --ip 192.168.1.10 --no-banner
+```
 
-ARP Scan (Local Network Only)
-sudo python scanner.py --arp --subnet 192.168.1.0/24
+This avoids additional protocol probing after the port scan.
 
-TCP Connect Port Scan
-python scanner.py --ports --ip 192.168.1.10 --start 1 --end 1024
+## How It Works
 
-SYN Scan (Requires Admin / Root)
-sudo python scanner.py --ports --syn --ip 192.168.1.10 --start 1 --end 1024
+Typical reconnaissance workflow:
 
-## Privileges:
+```text
+ARP Discovery
+     ↓
+Identify live hosts
+     ↓
+TCP Connect / SYN Scan
+     ↓
+Identify open TCP ports
+     ↓
+Banner Probing
+     ↓
+Collect available service information
+     ↓
+Enumeration Hints
+     ↓
+Manual investigation of exposed attack surface
+```
 
-ARP scanning and SYN scanning require administrator/root privileges
+The scanner separates port-state discovery from higher-level service probing. An open port does not automatically prove which service is running behind it.
 
-TCP connect scans do not require elevated privileges
+## Usage
 
-Local vs Global Scanning
-Technique	      Scope	                Notes
-ARP Scan:	Local network only	Cannot cross routers
-TCP Connect Scan:	Local & Global	No raw sockets
-SYN Scan:	Local & Global	May be filtered by firewalls
+### ARP Scan
 
-More features to be added
+Discover hosts on a local IPv4 subnet:
+
+```bash
+sudo python3 scanner.py --arp --subnet 192.168.1.0/24
+```
+
+### TCP Connect Scan
+
+Scan ports 1–1024:
+
+```bash
+python3 scanner.py \
+    --ports \
+    --ip 192.168.1.10 \
+    --start 1 \
+    --end 1024
+```
+
+### SYN Scan
+
+Requires root / administrator privileges:
+
+```bash
+sudo python3 scanner.py \
+    --ports \
+    --syn \
+    --ip 192.168.1.10 \
+    --start 1 \
+    --end 1024
+```
+
+### Configure Concurrency
+
+Increase the number of concurrent workers:
+
+```bash
+python3 scanner.py \
+    --ports \
+    --ip 192.168.1.10 \
+    --start 1 \
+    --end 10000 \
+    --workers 200
+```
+
+### Configure Timeout
+
+```bash
+python3 scanner.py \
+    --ports \
+    --ip 192.168.1.10 \
+    --timeout 1.5
+```
+
+### Disable Banner Probing
+
+```bash
+python3 scanner.py \
+    --ports \
+    --ip 192.168.1.10 \
+    --no-banner
+```
+
+### JSON Output
+
+```bash
+python3 scanner.py \
+    --ports \
+    --ip 192.168.1.10 \
+    --start 1 \
+    --end 1024 \
+    --json
+```
+
+## Scan Scope
+
+| Technique        | Scope                          | Privileges           | Notes                                            |
+| ---------------- | ------------------------------ | -------------------- | ------------------------------------------------ |
+| ARP Scan         | Local IPv4 LAN                 | Root / Administrator | Layer-2 discovery; cannot cross routers          |
+| TCP Connect Scan | Any reachable IPv4 target      | Normal user          | Uses normal TCP connections                      |
+| SYN Scan         | Any reachable IPv4 target      | Root / Administrator | Raw packet scanning; may be detected or filtered |
+| Banner Probing   | Any reachable open TCP service | Normal user          | Sends protocol traffic and may be logged         |
+
+## Requirements
+
+* Python 3
+* Scapy
+
+Install dependencies:
+
+```bash
+pip install scapy
+```
 
 ## Building
 
-pip install pyinstaller scapy
+Install PyInstaller:
+
+```bash
+pip install pyinstaller
+```
+
+Build a standalone executable:
+
+```bash
 pyinstaller --onefile scanner.py
+```
 
+The resulting executable will be placed in:
 
+```text
+dist/
+```
+
+## Security Considerations
+
+This tool actively interacts with network services.
+
+When scanning systems you do not own or administer, traffic may trigger:
+
+* IDS / IPS alerts
+* firewall logging
+* authentication or connection logging
+* rate limiting
+* automated defensive responses
+
+Banner data originates from remote systems and must be treated as untrusted input.
+
+The scanner is intended for authorized security testing, network administration, and controlled lab environments.
+
+## Project Status
+
+Current capabilities:
+
+* IPv4 ARP discovery
+* TCP connect scanning
+* TCP SYN scanning
+* Concurrent port scanning
+* Conservative banner probing
+* Basic enumeration hints
+* Input validation
+* Safe banner display
+* JSON output
+
+Planned improvements include stronger protocol identification, richer service-specific probing, expanded result formats, improved error reporting, and additional reconnaissance modules.
